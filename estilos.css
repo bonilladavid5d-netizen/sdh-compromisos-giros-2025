@@ -1,0 +1,143 @@
+.viz-root {
+  color-scheme: light;
+  --plano: #f9f9f9;
+  --superficie: #ffffff;
+  --tinta: #191919;
+  --tinta-2: #666666;
+  --linea: #e7e7e7;
+  --eje: #c2c2c2;
+  --borde: rgba(11, 11, 11, 0.10);
+  --serie: #257de0;
+  --serie-activa: #1757ac;
+  --lavado: rgba(37, 125, 224, 0.10);
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --plano: #0b0b0b;
+    --superficie: #191919;
+    --tinta: #efefef;
+    --tinta-2: #9c9c9c;
+    --linea: #303030;
+    --eje: #474747;
+    --borde: rgba(255, 255, 255, 0.10);
+    --serie: #338ced;
+    --serie-activa: #84b9f3;
+    --lavado: rgba(51, 140, 237, 0.16);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root {
+  background: var(--plano);
+  color: var(--tinta);
+  min-height: 100vh;
+  padding: 24px clamp(16px, 4vw, 48px) 48px;
+  max-width: 1280px;
+  margin: 0 auto;
+  line-height: 1.4;
+}
+
+h1 { font-size: clamp(22px, 3vw, 30px); margin: 4px 0 6px; font-weight: 650; }
+h2 { font-size: 14px; font-weight: 600; margin: 0; }
+.antetitulo, .subtitulo, .nota, .exacto { color: var(--tinta-2); margin: 0; }
+.antetitulo { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.subtitulo { font-size: 15px; }
+.nota, .exacto { font-size: 12.5px; }
+.exacto { font-variant-numeric: tabular-nums; }
+
+.filtros {
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+  margin: 20px 0 8px;
+}
+.filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--tinta-2); }
+select, .boton, .segmentado button {
+  font: inherit; font-size: 14px; color: var(--tinta);
+  background: var(--superficie); border: 1px solid var(--borde);
+  border-radius: 8px; padding: 7px 10px; min-height: 36px;
+}
+select { min-width: 200px; max-width: 360px; }
+.boton { cursor: pointer; font-weight: 600; }
+.boton:hover, .segmentado button:hover { background: var(--lavado); }
+:focus-visible { outline: 2px solid var(--serie); outline-offset: 2px; }
+
+.ruta { font-size: 13px; color: var(--tinta-2); margin: 4px 0 16px; min-height: 20px; }
+.ruta button {
+  font: inherit; color: var(--serie-activa); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline;
+}
+.ruta .actual { color: var(--tinta); font-weight: 600; }
+
+.resumen {
+  display: grid; gap: 12px;
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+}
+.principal { grid-row: span 2; justify-content: center; }
+@media (max-width: 760px) { .resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); } .principal { grid-column: 1 / -1; grid-row: auto; } }
+.tarjeta {
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.tarjeta h2 { color: var(--tinta-2); font-weight: 500; font-size: 13px; }
+.valor { font-size: 26px; font-weight: 600; margin: 2px 0; }
+.hero { font-size: clamp(36px, 5vw, 52px); font-weight: 650; margin: 0; line-height: 1.1; }
+.hero small, .valor small { font-size: 15px; font-weight: 500; color: var(--tinta-2); }
+
+.panel {
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 12px;
+  padding: 16px; margin-top: 16px;
+}
+.panel-cabeza { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.panel-cabeza h2 { font-size: 16px; }
+.segmentado { display: inline-flex; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; align-self: flex-start; }
+.segmentado button { border: 0; border-radius: 0; cursor: pointer; }
+.segmentado button[aria-checked="true"] { background: var(--tinta); color: var(--superficie); font-weight: 600; }
+
+.barras { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.barra {
+  display: grid; grid-template-columns: minmax(140px, 300px) 1fr; gap: 12px; align-items: center;
+  width: 100%; text-align: left; font: inherit; color: var(--tinta);
+  background: none; border: 0; border-radius: 6px; padding: 5px 6px; cursor: pointer;
+}
+.barra:hover, .barra:focus-visible { background: var(--lavado); }
+.barra[disabled] { cursor: default; }
+.barra[disabled]:hover { background: none; }
+.barra .nombre { font-size: 13px; overflow-wrap: anywhere; }
+.barra .pista { position: relative; display: flex; align-items: center; gap: 8px; min-height: 22px; border-left: 1px solid var(--eje); }
+.barra .relleno { height: 16px; background: var(--serie); border-radius: 0 4px 4px 0; min-width: 0; }
+.barra .cifra { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--tinta); }
+.barra .cifra.na { color: var(--tinta-2); }
+.vacio { color: var(--tinta-2); font-size: 15px; padding: 24px 6px; }
+
+.tabla-envoltura { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 8px; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: top; }
+th { color: var(--tinta-2); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--superficie); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tfoot td { font-weight: 650; border-top: 1px solid var(--eje); border-bottom: 0; }
+td.na { color: var(--tinta-2); }
+
+.pie { margin-top: 24px; color: var(--tinta-2); font-size: 13px; }
+.pie h2 { color: var(--tinta); margin-bottom: 4px; }
+.pie ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+.tooltip {
+  position: fixed; z-index: 10; pointer-events: none; max-width: 340px;
+  background: var(--superficie, #fff); color: var(--tinta, #191919);
+  border: 1px solid rgba(11, 11, 11, 0.15); border-radius: 8px; padding: 8px 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); font: 12.5px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.tooltip strong { display: block; margin-bottom: 2px; }
+.tooltip span { font-variant-numeric: tabular-nums; }
+
+@media print {
+  .filtros, .segmentado { display: none; }
+}
+
+@media (max-width: 560px) {
+  .resumen { grid-template-columns: 1fr; }
+  .barra { grid-template-columns: 1fr; gap: 2px; }
+  select { min-width: 0; width: 100%; max-width: none; }
+  .filtros label { flex: 1 1 100%; }
+}

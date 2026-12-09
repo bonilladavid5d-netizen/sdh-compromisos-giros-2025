@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compromisos y giros · Bogotá, cierre 2025</title>
+<meta name="description" content="Tablero de la diferencia entre compromisos y giros del Presupuesto Anual de Bogotá al cierre de 2025, por sector, entidad y tipo de gasto.">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<div class="viz-root">
+  <header class="encabezado">
+    <p class="antetitulo">Ejecución de gastos del Presupuesto Anual de Bogotá · cierre 2025 · pesos corrientes</p>
+    <h1>¿Dónde se concentra la diferencia entre compromisos y giros?</h1>
+    <p class="subtitulo">Elige un sector y una entidad, o haz clic en una barra, para ver qué conviene revisar primero.</p>
+  </header>
+
+  <section class="filtros" aria-label="Filtros">
+    <label>Sector
+      <select id="f-sector"></select>
+    </label>
+    <label>Entidad
+      <select id="f-entidad"></select>
+    </label>
+    <label>Tipo de gasto
+      <select id="f-tipo"></select>
+    </label>
+    <button type="button" id="restablecer" class="boton">Restablecer</button>
+  </section>
+
+  <nav class="ruta" id="ruta" aria-label="Selección actual"></nav>
+
+  <section class="resumen" aria-live="polite" aria-label="Resumen de la selección">
+    <article class="tarjeta principal">
+      <h2>Compromisos − giros</h2>
+      <p class="hero" id="t-dif">—</p>
+      <p class="exacto" id="t-dif-exacto"></p>
+      <p class="nota" id="t-dif-part"></p>
+    </article>
+    <article class="tarjeta">
+      <h2>Presupuesto disponible</h2>
+      <p class="valor" id="t-disp">—</p>
+      <p class="exacto" id="t-disp-exacto"></p>
+      <p class="nota" id="t-disp-var"></p>
+    </article>
+    <article class="tarjeta">
+      <h2>Compromisos / disponible</h2>
+      <p class="valor" id="t-tasa-c">—</p>
+      <p class="exacto" id="t-comp-exacto"></p>
+    </article>
+    <article class="tarjeta">
+      <h2>Giros / disponible</h2>
+      <p class="valor" id="t-tasa-g">—</p>
+      <p class="exacto" id="t-giros-exacto"></p>
+    </article>
+    <article class="tarjeta">
+      <h2>Diferencia entre las tasas</h2>
+      <p class="valor" id="t-brecha">—</p>
+      <p class="nota">Tasa de compromisos menos tasa de giros</p>
+    </article>
+  </section>
+
+  <section class="panel" aria-labelledby="titulo-grafico">
+    <div class="panel-cabeza">
+      <div>
+        <h2 id="titulo-grafico">Compromisos − giros por sector</h2>
+        <p class="nota" id="sub-grafico"></p>
+      </div>
+      <div class="segmentado" role="radiogroup" aria-label="Ordenar por">
+        <button type="button" role="radio" data-orden="cop" aria-checked="true">Pesos (COP)</button>
+        <button type="button" role="radio" data-orden="pp" aria-checked="false">Puntos porcentuales</button>
+      </div>
+    </div>
+    <ol class="barras" id="grafico"></ol>
+  </section>
+
+  <section class="panel" aria-labelledby="titulo-tabla">
+    <div class="panel-cabeza">
+      <div>
+        <h2 id="titulo-tabla">Detalle por entidad y tipo de gasto</h2>
+        <p class="nota">Valores exactos en pesos corrientes. Cada fila corresponde a una fila de la tabla TDatos2025 del Excel. Las tasas se recalculan desde los importes.</p>
+      </div>
+    </div>
+    <div class="tabla-envoltura">
+      <table id="tabla">
+        <thead>
+          <tr>
+            <th scope="col">Entidad</th>
+            <th scope="col">Sector</th>
+            <th scope="col">Tipo de gasto</th>
+            <th scope="col" class="num">Disponible (COP)</th>
+            <th scope="col" class="num">Compromisos (COP)</th>
+            <th scope="col" class="num">Giros (COP)</th>
+            <th scope="col" class="num">Compromisos − giros (COP)</th>
+            <th scope="col" class="num">Compromisos / disponible</th>
+            <th scope="col" class="num">Giros / disponible</th>
+            <th scope="col" class="num">Fila Excel</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+        <tfoot></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <footer class="pie">
+    <h2>Cómo se calcula</h2>
+    <ul>
+      <li>Con cualquier filtro se suman primero los importes en pesos y después se divide. Las tasas usan el presupuesto disponible como denominador. Si el disponible de la selección es cero, la tasa dice «No aplica».</li>
+      <li>La diferencia entre compromisos y giros mide la distancia entre dos etapas al cierre. El archivo no identifica mora, obligaciones exigibles, reservas constituidas ni avance físico.</li>
+      <li>Rótulos corregidos solo en pantalla: <span id="equivalencias"></span>. Los textos originales se conservan en los datos.</li>
+      <li id="fuente"></li>
+    </ul>
+  </footer>
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+</div>
+<script src="datos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
