@@ -1,6 +1,8 @@
-/* Tablero de compromisos y giros · Bogotá, cierre 2025.
+/* Ejecución presupuestal de Bogotá · Cierre 2025.
  * Lee window.DATOS (generado por scripts/construir_datos.py) y calcula todo en
- * el navegador: suma importes de la selección y luego divide.
+ * el navegador desde los registros originales: suma importes y luego divide.
+ * La selección vive en la URL (#sector=…&entidad=…&tipo=…&orden=pp), así que
+ * recargar, compartir y usar Atrás/Adelante restauran la misma vista.
  */
 (function () {
   "use strict";
@@ -8,6 +10,7 @@
   var D = window.DATOS;
   var R = D.registros;
   var TODOS = "";
+  var PP = " p. p.";
 
   // ---------- Formato (es-CO: punto de miles, coma decimal) ----------
   function miles(n) {
@@ -19,10 +22,17 @@
     var entero = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
     return (n < 0 && Number(s.join(".")) !== 0 ? "−" : "") + entero + (d ? "," + s[1] : "");
   }
-  function cop(n) { return miles(n) + " COP"; }
-  function pct(x) { return x === null ? "No aplica" : dec(x * 100, 2) + " %"; }
-  function pp(x) { return x === null ? "No aplica" : dec(x, 2) + " pp"; }
-  function millones(n) { return n === 0 ? "0 COP" : miles(Math.round(n / 1e6)) + " millones COP"; }
+  function cop(n) { return miles(n) + " COP"; }
+  function pct(x) { return x === null ? "No aplica" : dec(x * 100, 2) + " %"; }
+  function pp(x) { return x === null ? "No aplica" : dec(x, 2) + PP; }
+  function millones(n) {
+    if (n === 0) return "0 COP";
+    if (Math.abs(n) < 1e6) return cop(n);
+    return miles(Math.round(n / 1e6)) + " millones";
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
+  }
   function cifraGrande(n) {
     var a = Math.abs(n);
     if (a >= 1e12) return esc(dec(n / 1e12, 3)) + " <small>billones de COP</small>";
@@ -59,9 +69,10 @@
   var entidades = {};
   R.forEach(function (f) { entidades[f.codigo] = { codigo: f.codigo, nombre: f.entidad, sector: f.sector }; });
   var listaEntidades = Object.keys(entidades).sort().map(function (k) { return entidades[k]; });
+  function nombreEntidad(c) { return c + " · " + entidades[c].nombre; }
 
-  // ---------- Estado (sincronizado con la URL) ----------
-  var estado = { sector: TODOS, entidad: TODOS, tipo: TODOS, orden: "cop" };
+  // ---------- Estado en la URL ----------
+  var estado;
 
   function leerHash() {
     var p = new URLSearchParams(location.hash.replace(/^#/, ""));
@@ -69,34 +80,45 @@
     if (e.sector && sectores.indexOf(e.sector) < 0) e.sector = TODOS;
     if (e.tipo && tipos.indexOf(e.tipo) < 0) e.tipo = TODOS;
     if (e.entidad && !entidades[e.entidad]) e.entidad = TODOS;
-    if (e.entidad) e.sector = entidades[e.entidad].sector;
+    if (e.entidad) e.sector = entidades[e.entidad].sector;   // la entidad determina su sector
     return e;
   }
-  function escribirHash() {
+  function hashDe(e) {
     var p = new URLSearchParams();
-    if (estado.sector) p.set("sector", estado.sector);
-    if (estado.entidad) p.set("entidad", estado.entidad);
-    if (estado.tipo) p.set("tipo", estado.tipo);
-    if (estado.orden !== "cop") p.set("orden", estado.orden);
+    if (e.sector) p.set("sector", e.sector);
+    if (e.entidad) p.set("entidad", e.entidad);
+    if (e.tipo) p.set("tipo", e.tipo);
+    if (e.orden !== "cop") p.set("orden", e.orden);
     var h = p.toString();
-    var url = location.pathname + location.search + (h ? "#" + h : "");
-    history.replaceState(null, "", url);
+    return h ? "#" + h : "";
   }
   function fijar(cambios) {
-    Object.keys(cambios).forEach(function (k) { estado[k] = cambios[k]; });
-    if (cambios.hasOwnProperty("sector") && !cambios.hasOwnProperty("entidad") && estado.entidad &&
-        entidades[estado.entidad].sector !== estado.sector) {
-      estado.entidad = TODOS;
+    var nuevo = { sector: estado.sector, entidad: estado.entidad, tipo: estado.tipo, orden: estado.orden };
+    Object.keys(cambios).forEach(function (k) { nuevo[k] = cambios[k]; });
+    if (cambios.hasOwnProperty("sector") && !cambios.hasOwnProperty("entidad") && nuevo.entidad &&
+        entidades[nuevo.entidad].sector !== nuevo.sector) {
+      nuevo.entidad = TODOS;
     }
-    if (estado.entidad) estado.sector = entidades[estado.entidad].sector;
-    escribirHash();
+    if (nuevo.entidad) nuevo.sector = entidades[nuevo.entidad].sector;
+    var h = hashDe(nuevo);
+    var actual = location.hash === "#" ? "" : location.hash;
+    if (h !== actual) {
+      // Cada cambio crea una entrada de historial: Atrás y Adelante la restauran.
+      history.pushState(null, "", location.pathname + location.search + h);
+    }
+    estado = nuevo;
     pintar();
   }
 
   // ---------- Elementos ----------
   var $ = function (id) { return document.getElementById(id); };
   var selSector = $("f-sector"), selEntidad = $("f-entidad"), selTipo = $("f-tipo");
-  var tooltip = $("tooltip");
+  var detalle = $("detalle");
+  var filtrosEl = $("filtros");
+  var movil = window.matchMedia("(max-width: 640px)");
+
+  function texto(id, t) { $(id).textContent = t; }
+  function html(id, h) { $(id).innerHTML = h; }
 
   function opciones(sel, items, valor, rotuloTodos) {
     sel.innerHTML = "";
@@ -112,68 +134,92 @@
   function pintarFiltros() {
     opciones(selSector, sectores.map(function (s) { return { valor: s, texto: s }; }), estado.sector, "Todos los sectores");
     var ents = listaEntidades.filter(function (e) { return !estado.sector || e.sector === estado.sector; });
-    opciones(selEntidad, ents.map(function (e) { return { valor: e.codigo, texto: e.codigo + " · " + e.nombre }; }), estado.entidad,
+    opciones(selEntidad, ents.map(function (e) { return { valor: e.codigo, texto: nombreEntidad(e.codigo) }; }), estado.entidad,
       estado.sector ? "Todas las entidades del sector" : "Todas las entidades");
     opciones(selTipo, tipos.map(function (t) { return { valor: t, texto: t }; }), estado.tipo, "Todos los tipos de gasto");
-    document.querySelectorAll(".segmentado button").forEach(function (b) {
-      b.setAttribute("aria-checked", String(b.dataset.orden === estado.orden));
+    var partes = [estado.entidad ? nombreEntidad(estado.entidad) : (estado.sector || "Bogotá, todos los sectores")];
+    partes.push(estado.tipo || "todos los tipos de gasto");
+    texto("filtros-resumen", partes.join(" · "));
+    document.querySelectorAll(".selector button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.orden === estado.orden));
     });
   }
 
   function pintarRuta() {
     var nav = $("ruta");
     nav.innerHTML = "";
-    var pasos = [{ texto: "Todos los sectores", cambio: { sector: TODOS, entidad: TODOS } }];
-    if (estado.sector) pasos.push({ texto: estado.sector, cambio: { entidad: TODOS } });
-    if (estado.entidad) pasos.push({ texto: entidades[estado.entidad].codigo + " · " + entidades[estado.entidad].nombre });
+    var pasos = [{ texto: "Bogotá", cambio: { sector: TODOS, entidad: TODOS }, etiqueta: "Volver al consolidado de Bogotá" }];
+    if (estado.sector) pasos.push({ texto: estado.sector, cambio: { entidad: TODOS }, etiqueta: "Volver a " + estado.sector });
+    if (estado.entidad) pasos.push({ texto: nombreEntidad(estado.entidad) });
     pasos.forEach(function (p, i) {
-      if (i) nav.appendChild(document.createTextNode(" › "));
+      if (i) {
+        var s = document.createElement("span"); s.className = "sep"; s.setAttribute("aria-hidden", "true"); s.textContent = "›";
+        nav.appendChild(s);
+      }
       if (i < pasos.length - 1) {
         var b = document.createElement("button");
-        b.type = "button"; b.textContent = p.texto;
+        b.type = "button"; b.textContent = p.texto; b.setAttribute("aria-label", p.etiqueta);
         b.addEventListener("click", function () { fijar(p.cambio); });
         nav.appendChild(b);
       } else {
-        var s = document.createElement("span");
-        s.className = "actual"; s.textContent = p.texto;
-        nav.appendChild(s);
+        var a = document.createElement("span");
+        a.className = "actual"; a.textContent = p.texto; a.setAttribute("aria-current", "page");
+        nav.appendChild(a);
       }
     });
-    if (estado.tipo) nav.appendChild(document.createTextNode(" · " + estado.tipo));
+    if (estado.tipo) {
+      var t = document.createElement("span"); t.className = "etiqueta-tipo"; t.textContent = estado.tipo;
+      nav.appendChild(t);
+    }
   }
 
-  function texto(id, t) { $(id).textContent = t; }
-  function html(id, h) { $(id).innerHTML = h; }
+  function pintarVacio() {
+    var donde = estado.entidad ? nombreEntidad(estado.entidad) : (estado.sector || "Bogotá");
+    texto("vacio-texto", estado.tipo
+      ? donde + " no tiene registros de " + estado.tipo.toLowerCase() + " en el archivo. Quita ese filtro para ver sus demás tipos de gasto."
+      : "Ningún registro cumple los filtros elegidos.");
+    var accion = $("vacio-accion");
+    accion.textContent = estado.tipo ? "Quitar el filtro de tipo de gasto" : "Volver a Bogotá";
+    accion.onclick = function () { fijar(estado.tipo ? { tipo: TODOS } : { sector: TODOS, entidad: TODOS }); };
+  }
 
-  function pintarTarjetas(filas, a) {
-    if (!filas.length) {
-      ["t-dif", "t-disp", "t-tasa-c", "t-tasa-g", "t-brecha"].forEach(function (id) { texto(id, "Sin resultados"); });
-      ["t-dif-exacto", "t-dif-part", "t-disp-exacto", "t-disp-var", "t-comp-exacto", "t-giros-exacto"].forEach(function (id) { texto(id, ""); });
-      texto("t-dif-part", "Ninguna fila cumple los filtros elegidos.");
-      return;
-    }
+  function pintarResumen(filas, a) {
     html("t-dif", cifraGrande(a.dif));
     texto("t-dif-exacto", cop(a.dif));
-    // Participaciones con el mismo filtro de tipo de gasto.
-    var base = agregar(filtrar({ tipo: estado.tipo }));
     var partes = [];
-    if (estado.sector || estado.entidad) {
-      partes.push(pct(base.dif ? a.dif / base.dif : null) + " del total" + (estado.tipo ? " de " + estado.tipo.toLowerCase() : ""));
-    }
+    var sufijo = estado.tipo ? " (" + estado.tipo.toLowerCase() + ")" : "";
     if (estado.entidad) {
       var sec = agregar(filtrar({ sector: estado.sector, tipo: estado.tipo }));
-      partes.push(pct(sec.dif ? a.dif / sec.dif : null) + " de " + estado.sector);
+      partes.push(pct(sec.dif ? a.dif / sec.dif : null) + " de " + estado.sector + sufijo);
     }
-    texto("t-dif-part", partes.length ? partes.join(" · ") : "Total de " + a.filas + " filas del Excel");
+    if (estado.sector) {
+      var base = agregar(filtrar({ tipo: estado.tipo }));
+      partes.push(pct(base.dif ? a.dif / base.dif : null) + " del total de Bogotá" + sufijo);
+    } else if (estado.tipo) {
+      var todo = agregar(R);
+      partes.push(pct(todo.dif ? a.dif / todo.dif : null) + " del total de Bogotá");
+    }
+    texto("t-dif-part", partes.join(" · "));
+    var n = filas.length, reg = n === 1 ? "registro" : "registros";
+    texto("ir-detalle", "Ver los " + n + " " + reg + " en detalle ↓");
 
+    texto("t-tasa-c", pct(a.tasaC));
+    texto("t-tasa-g", pct(a.tasaG));
+    texto("t-brecha", pp(a.brecha));
+    $("m-comp").style.width = a.tasaC === null ? "0" : Math.min(a.tasaC * 100, 100).toFixed(2) + "%";
+    $("m-giros").style.width = a.tasaG === null ? "0" : Math.min(a.tasaG * 100, 100).toFixed(2) + "%";
+    texto("t-tasas-nota", a.disponible === 0
+      ? "El disponible de la selección es cero: los registros son válidos, pero las tasas no se pueden calcular."
+      : "Mismo denominador para las dos: disponible de " + cop(a.disponible) + ".");
+
+    // En móvil las tarjetas de tasas y disponible van después del ranking; este resumen las anticipa.
+    html("t-resumen-movil",
+      "Compromisos <span class=\"mono\">" + esc(pct(a.tasaC)) + "</span> · Giros <span class=\"mono\">" + esc(pct(a.tasaG)) +
+      "</span> del disponible<br>Disponible <span class=\"mono\">" + esc(cifraGrande(a.disponible).replace(/<[^>]+>/g, "")) +
+      "</span> · frente al inicial <span class=\"mono\">" + esc(a.var === null ? "No aplica" : dec(a.var * 100, 2) + "\u00a0%") + "</span>");
     html("t-disp", cifraGrande(a.disponible));
     texto("t-disp-exacto", cop(a.disponible));
-    texto("t-disp-var", "Disponible − inicial: " + cop(a.disponible - a.inicial) + " (" + (a.var === null ? "No aplica" : dec(a.var * 100, 2) + " %") + ")");
-    texto("t-tasa-c", pct(a.tasaC));
-    texto("t-comp-exacto", "Compromisos: " + cop(a.compromisos));
-    texto("t-tasa-g", pct(a.tasaG));
-    texto("t-giros-exacto", "Giros: " + cop(a.giros));
-    texto("t-brecha", pp(a.brecha));
+    texto("t-disp-var", cop(a.disponible - a.inicial) + " (" + (a.var === null ? "No aplica" : dec(a.var * 100, 2) + " %") + ")");
   }
 
   function grupos(filas) {
@@ -181,7 +227,7 @@
     if (estado.entidad) {
       nivel = "tipo"; clave = function (f) { return f.tipo_gasto; }; nombre = function (k) { return k; };
     } else if (estado.sector) {
-      nivel = "entidad"; clave = function (f) { return f.codigo; }; nombre = function (k) { return k + " · " + entidades[k].nombre; };
+      nivel = "entidad"; clave = function (f) { return f.codigo; }; nombre = nombreEntidad;
     } else {
       nivel = "sector"; clave = function (f) { return f.sector; }; nombre = function (k) { return k; };
     }
@@ -196,74 +242,68 @@
     return { nivel: nivel, lista: lista };
   }
 
-  function pintarGrafico(filas, total) {
+  function pintarRanking(filas, total) {
     var ol = $("grafico");
     ol.innerHTML = "";
     var g = grupos(filas);
-    var porNivel = { sector: "por sector", entidad: "por entidad de " + estado.sector, tipo: "por tipo de gasto · " + (estado.entidad ? entidades[estado.entidad].nombre : "") };
-    var metrica = estado.orden === "pp" ? "Diferencia entre tasas de compromisos y giros" : "Compromisos − giros";
-    texto("titulo-grafico", metrica + " " + porNivel[g.nivel]);
-    texto("sub-grafico", estado.orden === "pp"
-      ? "Puntos porcentuales sobre el disponible de cada grupo. Los grupos sin disponible aparecen al final como «No aplica»."
-      : "Pesos corrientes (COP). Ordenado de mayor a menor." + (g.nivel !== "tipo" ? " Haz clic en una barra para ver su detalle." : ""));
-    if (!filas.length) {
-      var li = document.createElement("li"); li.className = "vacio"; li.textContent = "Sin resultados para esta combinación de filtros.";
-      ol.appendChild(li); return;
-    }
-    var valor = function (a) { return estado.orden === "pp" ? a.brecha : a.dif; };
+    var enPP = estado.orden === "pp";
+    var porNivel = {
+      sector: "por sector",
+      entidad: "por entidad de " + estado.sector,
+      tipo: "por tipo de gasto · " + (estado.entidad ? nombreEntidad(estado.entidad) : "")
+    };
+    var siguiente = { sector: "Haz clic o toca un sector para ver sus entidades.", entidad: "Haz clic o toca una entidad para ver sus tipos de gasto.", tipo: "" };
+    texto("titulo-grafico", (enPP ? "Diferencia entre tasas " : "Compromisos menos giros ") + porNivel[g.nivel]);
+    texto("sub-grafico", (enPP
+      ? "Puntos porcentuales (p. p.): tasa de compromisos menos tasa de giros sobre el disponible de cada grupo. Compara grupos de distinto tamaño; los que no tienen disponible van al final como «No aplica». "
+      : "Pesos (COP): lo comprometido que falta girar. Pesa más donde el presupuesto es grande. ") + siguiente[g.nivel]);
+    texto("col-nombre", { sector: "Sector", entidad: "Entidad", tipo: "Tipo de gasto" }[g.nivel]);
+    texto("col-valor", enPP ? "Dif. tasas · p. p." : "Monto · COP");
+    texto("col-otra", enPP ? "Monto · COP" : "Dif. tasas");
+
+    var valor = function (a) { return enPP ? a.brecha : a.dif; };
     var max = Math.max.apply(null, g.lista.map(function (a) { return Math.max(valor(a) || 0, 0); })) || 1;
+    var abre = g.nivel !== "tipo";
     g.lista.forEach(function (a) {
       var li = document.createElement("li");
-      var b = document.createElement("button");
-      b.type = "button"; b.className = "barra";
+      var el = document.createElement(abre ? "button" : "div");
+      el.className = "barra";
       var v = valor(a);
-      var etiqueta = estado.orden === "pp" ? pp(v) : millones(v);
+      var vTexto = enPP ? pp(v) : millones(v);
+      var oTexto = enPP ? millones(a.dif) : pp(a.brecha);
       var ancho = v === null ? 0 : Math.max(v, 0) / max * 100;
-      b.innerHTML = '<span class="nombre"></span><span class="pista"><span class="relleno"></span><span class="cifra"></span></span>';
-      b.querySelector(".nombre").textContent = a.nombre;
-      b.querySelector(".relleno").style.width = "calc(" + ancho.toFixed(3) + "% - " + (ancho ? "130px" : "0px") + " * " + (ancho / 100).toFixed(4) + ")";
-      var cifra = b.querySelector(".cifra");
-      cifra.textContent = etiqueta;
-      if (v === null) cifra.classList.add("na");
-      var info = [
-        ["Compromisos − giros", cop(a.dif)],
-        ["Participación en la vista", pct(total.dif ? a.dif / total.dif : null)],
-        ["Disponible", cop(a.disponible)],
-        ["Compromisos / disponible", pct(a.tasaC)],
-        ["Giros / disponible", pct(a.tasaG)],
-        ["Diferencia entre tasas", pp(a.brecha)]
-      ];
-      b.setAttribute("aria-label", a.nombre + ". " + info.map(function (x) { return x[0] + ": " + x[1]; }).join(". "));
-      if (g.nivel === "tipo") {
-        b.disabled = true;
-      } else {
-        b.addEventListener("click", function () {
-          ocultarTooltip();
+      el.innerHTML =
+        '<span class="barra-nombre"></span>' +
+        '<span class="barra-pista" aria-hidden="true"><span class="barra-relleno"></span></span>' +
+        '<span class="barra-valor"></span>' +
+        '<span class="barra-otra"></span>' +
+        '<span class="barra-ir" aria-hidden="true">' + (abre ? "›" : "") + "</span>";
+      el.querySelector(".barra-nombre").textContent = a.nombre;
+      el.querySelector(".barra-relleno").style.width = ancho.toFixed(3) + "%";
+      var ve = el.querySelector(".barra-valor"); ve.textContent = vTexto; if (v === null) ve.classList.add("na");
+      var oe = el.querySelector(".barra-otra");
+      oe.textContent = (movil.matches ? (enPP ? "Monto: " : "Diferencia entre tasas: ") : "") + oTexto;
+      var descr = [a.nombre, "compromisos menos giros " + cop(a.dif), "diferencia entre tasas " + pp(a.brecha),
+        "compromisos sobre disponible " + pct(a.tasaC), "giros sobre disponible " + pct(a.tasaG),
+        "participación en la vista " + pct(total.dif ? a.dif / total.dif : null)].join("; ") + ".";
+      el.title = "Compromisos − giros: " + cop(a.dif) + "\nCompromisos / disponible: " + pct(a.tasaC) + "\nGiros / disponible: " + pct(a.tasaG);
+      if (abre) {
+        el.type = "button";
+        el.setAttribute("aria-label", descr + (g.nivel === "sector" ? " Abrir sus entidades." : " Abrir sus tipos de gasto."));
+        el.addEventListener("click", function () {
           fijar(g.nivel === "sector" ? { sector: a.clave, entidad: TODOS } : { entidad: a.clave });
+          // Conserva el foco del teclado en la nueva vista del ranking.
+          $("titulo-grafico").focus({ preventScroll: true });
+          $("ruta").scrollIntoView({ block: "nearest" });
         });
+      } else {
+        el.setAttribute("role", "group");
+        el.setAttribute("aria-label", descr);
       }
-      b.addEventListener("mousemove", function (ev) { mostrarTooltip(ev, a.nombre, info); });
-      b.addEventListener("mouseleave", ocultarTooltip);
-      li.appendChild(b);
+      li.appendChild(el);
       ol.appendChild(li);
     });
   }
-
-  function esc(s) {
-    return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
-  }
-
-  function mostrarTooltip(ev, titulo, info) {
-    tooltip.innerHTML = "<strong>" + esc(titulo) + "</strong>" + info.map(function (x) {
-      return esc(x[0]) + ": <span>" + esc(x[1]) + "</span>";
-    }).join("<br>");
-    tooltip.hidden = false;
-    var w = tooltip.offsetWidth, h = tooltip.offsetHeight;
-    var x = Math.min(ev.clientX + 14, window.innerWidth - w - 8);
-    var y = ev.clientY + 14 + h > window.innerHeight ? ev.clientY - h - 10 : ev.clientY + 14;
-    tooltip.style.left = x + "px"; tooltip.style.top = y + "px";
-  }
-  function ocultarTooltip() { tooltip.hidden = true; }
 
   function celda(tr, t, clase) {
     var td = document.createElement("td");
@@ -273,19 +313,16 @@
   }
 
   function pintarTabla(filas, a) {
+    var n = filas.length;
+    texto("detalle-resumen", "Ver detalle de la selección (" + n + (n === 1 ? " registro)" : " registros)"));
     var tbody = document.querySelector("#tabla tbody"), tfoot = document.querySelector("#tabla tfoot");
     tbody.innerHTML = ""; tfoot.innerHTML = "";
-    if (!filas.length) {
-      var tr = document.createElement("tr");
-      var td = document.createElement("td"); td.colSpan = 10; td.className = "na"; td.textContent = "Sin resultados";
-      tr.appendChild(td); tbody.appendChild(tr); return;
-    }
     filas.slice().sort(function (x, y) {
       return (y.compromisos - y.giros) - (x.compromisos - x.giros) || x.fila_excel - y.fila_excel;
     }).forEach(function (f) {
       var tr = document.createElement("tr");
       var tc = f.disponible ? f.compromisos / f.disponible : null, tg = f.disponible ? f.giros / f.disponible : null;
-      celda(tr, f.codigo + " · " + f.entidad);
+      celda(tr, nombreEntidad(f.codigo));
       celda(tr, f.sector);
       celda(tr, f.tipo_gasto);
       celda(tr, miles(f.disponible), "num");
@@ -298,14 +335,14 @@
       tbody.appendChild(tr);
     });
     var tr2 = document.createElement("tr");
-    celda(tr2, "Total de la selección (" + a.filas + (a.filas === 1 ? " fila)" : " filas)"));
+    celda(tr2, "Total de la selección (" + n + (n === 1 ? " registro)" : " registros)"));
     celda(tr2, ""); celda(tr2, "");
     celda(tr2, miles(a.disponible), "num");
     celda(tr2, miles(a.compromisos), "num");
     celda(tr2, miles(a.giros), "num");
     celda(tr2, miles(a.dif), "num");
-    celda(tr2, pct(a.tasaC), "num");
-    celda(tr2, pct(a.tasaG), "num");
+    celda(tr2, pct(a.tasaC), "num" + (a.tasaC === null ? " na" : ""));
+    celda(tr2, pct(a.tasaG), "num" + (a.tasaG === null ? " na" : ""));
     celda(tr2, "", "num");
     tfoot.appendChild(tr2);
   }
@@ -315,8 +352,12 @@
     var a = agregar(filas);
     pintarFiltros();
     pintarRuta();
-    pintarTarjetas(filas, a);
-    pintarGrafico(filas, a);
+    var vacio = filas.length === 0;
+    $("vacio").hidden = !vacio;
+    $("tablero").hidden = vacio;
+    if (vacio) { pintarVacio(); return; }
+    pintarResumen(filas, a);
+    pintarRanking(filas, a);
     pintarTabla(filas, a);
   }
 
@@ -325,20 +366,30 @@
   selEntidad.addEventListener("change", function () { fijar({ entidad: selEntidad.value }); });
   selTipo.addEventListener("change", function () { fijar({ tipo: selTipo.value }); });
   $("restablecer").addEventListener("click", function () { fijar({ sector: TODOS, entidad: TODOS, tipo: TODOS, orden: "cop" }); });
-  document.querySelectorAll(".segmentado button").forEach(function (b) {
+  document.querySelectorAll(".selector button").forEach(function (b) {
     b.addEventListener("click", function () { fijar({ orden: b.dataset.orden }); });
   });
-  window.addEventListener("hashchange", function () { estado = leerHash(); pintar(); });
-  window.addEventListener("scroll", ocultarTooltip, { passive: true });
+  $("ir-detalle").addEventListener("click", function (ev) {
+    ev.preventDefault();
+    detalle.open = true;
+    detalle.scrollIntoView({ block: "start" });
+    detalle.querySelector("summary").focus({ preventScroll: true });
+  });
+  function restaurar() { estado = leerHash(); pintar(); }
+  window.addEventListener("popstate", restaurar);
+  window.addEventListener("hashchange", restaurar);
 
-  // Pie de página con la fuente y las equivalencias.
+  // Filtros: visibles en escritorio, plegados en móvil.
+  function ajustarFiltros() { filtrosEl.open = !movil.matches; }
+  if (movil.addEventListener) movil.addEventListener("change", function () { ajustarFiltros(); pintar(); });
+  ajustarFiltros();
+
   texto("equivalencias", D.equivalencias_rotulos.map(function (e) { return "«" + e.original + "» → «" + e.visible + "»"; }).join("; "));
-  texto("fuente", "Fuente: " + D.fuente.archivo + ", hoja " + D.fuente.hoja + ", tabla " + D.fuente.tabla + " (" + D.fuente.rango + "), " +
-    D.registros.length + " filas. SHA-256 del archivo: " + D.fuente.sha256 + ".");
+  texto("fuente", D.fuente.archivo + ", hoja " + D.fuente.hoja + ", tabla " + D.fuente.tabla + " (" + D.fuente.rango + "), " +
+    D.registros.length + " registros. SHA-256: " + D.fuente.sha256 + ".");
 
   // Expuesto para verificación desde la consola del navegador.
   window.SDH = { agregar: agregar, filtrar: filtrar, grupos: function () { return grupos(filtrar(estado)); }, estado: function () { return estado; } };
 
-  estado = leerHash();
-  pintar();
+  restaurar();
 })();
